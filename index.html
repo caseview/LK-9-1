@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Latihan Soal</title>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; padding: 20px; text-align: center; background-color: #f8f9fa; }
+    .container { max-width: 600px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+    .hidden { display: none; }
+    input { padding: 12px; border-radius: 6px; border: 1px solid #ccc; width: 80%; margin-bottom: 15px; font-size: 16px; }
+    
+    .btn-mulai { background-color: #2ecc71; color: white; padding: 12px 24px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+    .btn-skor { background-color: #3498db; color: white; padding: 12px 24px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; margin-left: 10px; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th { background: #34495e; color: white; padding: 10px; }
+    td { padding: 10px; border-bottom: 1px solid #eee; }
+    #timer { color: #e74c3c; font-weight: bold; }
+    
+    .opsi-btn { display:block; width:100%; text-align:left; background:#3498db; color:white; padding:12px; margin:8px 0; border:none; border-radius:6px; cursor:pointer; font-size:15px; }
+    .opsi-btn:hover { background:#2980b9; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <!-- TAMPILAN AWAL -->
+  <div id="login-section">
+    <h2>Latihan Soal Kelas 9</h2>
+    <input type="number" id="nisn" placeholder="Masukkan NISN Anda">
+    <br>
+    <button class="btn-mulai" id="btnAction" onclick="startValidation()">Mulai Quiz</button>
+    <button class="btn-skor" onclick="showLeaderboardSection()">Papan Skor</button>
+  </div>
+
+  <!-- BAGIAN KUIS -->
+  <div id="quiz-section" class="hidden">
+    <div style="background:#ecf0f1; padding:15px; border-radius:10px; margin-bottom:15px;">
+      <span id="user-info"></span> | Waktu: <span id="timer">0</span> detik
+    </div>
+    <div id="soal-container">
+      <h3 id="pertanyaan" style="margin-bottom:20px;"></h3>
+      <div id="opsi-container"></div>
+    </div>
+  </div>
+
+  <!-- BAGIAN PAPAN SKOR -->
+  <div id="leaderboard-section" class="hidden">
+    <h2 style="color:#2980b9;">🏆 Papan Peringkat</h2>
+    <table>
+      <thead>
+        <tr><th>Rank</th><th>Nama</th><th>Skor</th><th>Waktu</th></tr>
+      </thead>
+      <tbody id="leaderboard-body"></tbody>
+    </table>
+    <br>
+    <button class="btn-skor" style="background:#7f8c8d;" onclick="backToHome()">Kembali ke Depan</button>
+  </div>
+</div>
+
+<script>
+  const BASE_URL = "https://script.google.com/macros/s/AKfycbzZbRHIpmZ0dnuQZLxiCJxq3dkbdC1XbfzTyufgxbin8FQGhn4woz3phW_lufgmb5dY/exec";
+
+  let currentSoalIndex = 0, daftarSoal = [], skor = 0, waktuDetik = 0, timerInterval, userDetail = {};
+
+  function backToHome() {
+    document.getElementById('leaderboard-section').classList.add('hidden');
+    document.getElementById('login-section').classList.remove('hidden');
+    document.getElementById('nisn').value = "";
+  }
+
+  // Menggunakan FETCH API untuk validasi ke Google Server
+  async function startValidation() {
+    const nisn = document.getElementById('nisn').value;
+    if(!nisn) return alert("Masukkan NISN!");
+
+    const btn = document.getElementById('btnAction');
+    btn.innerText = "Memvalidasi...";
+    btn.disabled = true;
+
+    try {
+      const response = await fetch(`${BASE_URL}?action=validasi&nisn=${nisn}`);
+      const res = await response.json();
+      
+      btn.innerText = "Mulai Quiz";
+      btn.disabled = false;
+      
+      if(res.success) {
+        userDetail = { nisn: nisn, nama: res.nama, kelas: res.kelas };
+        daftarSoal = res.soal;
+        runQuiz();
+      } else {
+        alert(res.msg);
+      }
+    } catch (err) {
+      btn.innerText = "Mulai Quiz";
+      btn.disabled = false;
+      alert("Gagal terhubung ke server validasi.");
+    }
+  }
+
+  // Menggunakan FETCH API untuk mengambil leaderboard dari Google Server
+  async function showLeaderboardSection() {
+    document.getElementById('login-section').classList.add('hidden');
+    document.getElementById('quiz-section').classList.add('hidden');
+    document.getElementById('leaderboard-section').classList.remove('hidden');
+    
+    const tbody = document.getElementById('leaderboard-body');
+    tbody.innerHTML = "<tr><td colspan='4'>Memuat data...</td></tr>";
+
+    try {
+      const response = await fetch(`${BASE_URL}?action=leaderboard`);
+      const data = await response.json();
+      
+      let html = "";
+      if(!data || data.length === 0) {
+        html = "<tr><td colspan='4'>Belum ada data peserta.</td></tr>";
+      } else {
+        data.forEach((row, i) => {
+          html += `<tr><td>${i+1}</td><td>${row[0]}</td><td>${row[3]}</td><td>${row[4]}s</td></tr>`;
+        });
+      }
+      tbody.innerHTML = html;
+    } catch (err) {
+      tbody.innerHTML = "<tr><td colspan='4'>Gagal memuat papan peringkat.</td></tr>";
+    }
+  }
+
+  function runQuiz() {
+    document.getElementById('login-section').classList.add('hidden');
+    document.getElementById('quiz-section').classList.remove('hidden');
+    document.getElementById('user-info').innerText = userDetail.nama + " (" + userDetail.kelas + ")";
+    
+    currentSoalIndex = 0; skor = 0; waktuDetik = 0;
+    if(timerInterval) clearInterval(timerInterval);
+    timerInterval = setInterval(() => { 
+      waktuDetik++; 
+      document.getElementById('timer').innerText = waktuDetik; 
+    }, 1000);
+    tampilkanSoal();
+  }
+
+  function tampilkanSoal() {
+    if(currentSoalIndex >= daftarSoal.length) return finishQuiz();
+    let soal = daftarSoal[currentSoalIndex];
+    document.getElementById('pertanyaan').innerText = (currentSoalIndex+1) + ". " + soal[0];
+    let html = "";
+    ['A','B','C','D'].forEach((label, i) => {
+      html += `<button class="opsi-btn" onclick="jawab('${label}')">${label}. ${soal[i+1]}</button>`;
+    });
+    document.getElementById('opsi-container').innerHTML = html;
+  }
+
+  function jawab(pilihan) {
+    if(pilihan === daftarSoal[currentSoalIndex][5]) skor += (100 / daftarSoal.length);
+    currentSoalIndex++;
+    tampilkanSoal();
+  }
+
+  // Menggunakan FETCH POST untuk mengirim hasil kuis ke Google Server
+  async function finishQuiz() {
+    clearInterval(timerInterval);
+    
+    const payload = {
+      nama: userDetail.nama,
+      kelas: userDetail.kelas,
+      nisn: userDetail.nisn,
+      skor: Math.round(skor),
+      waktu: waktuDetik
+    };
+
+    try {
+      await fetch(BASE_URL, {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      showLeaderboardSection();
+    } catch (err) {
+      alert("Skor gagal tersimpan di cloud, namun kuis selesai.");
+      showLeaderboardSection();
+    }
+  }
+</script>
+</body>
+</html>
